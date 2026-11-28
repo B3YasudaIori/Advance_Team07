@@ -45,7 +45,9 @@ class AuthControllerTest {
         .param("password", "password"))
         .andExpect(status().isOk())
         .andExpect(view().name("login"))
-        .andExpect(content().string(containsString("待機部屋へようこそ")));
+        .andExpect(content().string(containsString("待機部屋へようこそ")))
+        .andExpect(content().string(containsString("href=\"/wallet\"")))
+        .andExpect(content().string(containsString("所持金を確認")));
   }
 
   @Test

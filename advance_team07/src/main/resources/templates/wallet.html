@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+  <meta charset="UTF-8">
+  <title>所持金</title>
+</head>
+
+<body>
+  <main>
+    <h1>所持金表示</h1>
+    <p th:text="${username} + ' さんの所持金'"></p>
+    <p>所持金: <span th:text="${balance}"></span></p>
+  </main>
+</body>
+
+</html>
