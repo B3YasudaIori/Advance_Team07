@@ -31,6 +31,9 @@
       <form method="post" action="/game/start">
         <button type="submit">対戦開始</button>
       </form>
+      <form method="post" action="/waiting-room/leave">
+        <button type="submit">退出</button>
+      </form>
     </section>
 
     <section th:if="${gameStarted}">

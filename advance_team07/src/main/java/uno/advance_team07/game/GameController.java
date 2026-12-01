@@ -31,8 +31,23 @@ public class GameController {
     if (principal == null) {
       return "redirect:/login";
     }
-    if (!game.join(principal.getName())) {
-      redirectAttributes.addFlashAttribute("message", "対戦が開始済みのため参加できません。");
+    switch (game.join(principal.getName())) {
+      case GAME_STARTED -> redirectAttributes.addFlashAttribute("message", "対戦が開始済みのため参加できません。");
+      case ROOM_FULL -> redirectAttributes.addFlashAttribute("message", "参加上限は4人です。");
+      case INVALID_USERNAME -> redirectAttributes.addFlashAttribute("message", "ユーザー名が不正です。");
+      case JOINED, ALREADY_PARTICIPANT -> {
+      }
+    }
+    return "redirect:/waiting-room";
+  }
+
+  @PostMapping("/waiting-room/leave")
+  public String leave(Principal principal, RedirectAttributes redirectAttributes) {
+    if (principal == null) {
+      return "redirect:/login";
+    }
+    if (!game.leave(principal.getName())) {
+      redirectAttributes.addFlashAttribute("message", "参加状態を解除できませんでした。");
     }
     return "redirect:/waiting-room";
   }
