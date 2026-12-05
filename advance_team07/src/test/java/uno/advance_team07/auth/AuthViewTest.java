@@ -57,4 +57,19 @@ class AuthViewTest {
         .andExpect(view().name("register"))
         .andExpect(content().string(containsString("ユーザー名またはパスワードが不正か、ユーザー名が登録済みです")));
   }
+
+  @Test
+  void loginSuccessShowsWaitingRoomLink() throws Exception {
+    mockMvc.perform(post("/register")
+        .param("username", "view-login-link-user")
+        .param("password", "password"));
+
+    mockMvc.perform(post("/login")
+        .param("username", "view-login-link-user")
+        .param("password", "password"))
+        .andExpect(status().isOk())
+        .andExpect(view().name("login"))
+        .andExpect(content().string(containsString("href=\"/waiting-room\"")))
+        .andExpect(content().string(containsString("待機部屋へ移動")));
+  }
 }

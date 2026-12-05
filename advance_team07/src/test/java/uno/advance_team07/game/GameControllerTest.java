@@ -233,6 +233,21 @@ class GameControllerTest {
         .andExpect(redirectedUrl("/login"));
   }
 
+  @Test
+  void startedGameRedirectsOtherParticipantsFromWaitingRoomReload() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    mockMvc.perform(post("/game/start").session(users.get(0).session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    for (TestUser user : users) {
+      mockMvc.perform(get("/waiting-room").session(user.session()))
+          .andExpect(status().is3xxRedirection())
+          .andExpect(redirectedUrl("/game"));
+    }
+  }
+
   private List<TestUser> joinUsers(int count) throws Exception {
     List<TestUser> users = new ArrayList<>();
     for (int i = 0; i < count; i++) {
