@@ -4,6 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <title>待機部屋 - UNO ポーカー</title>
+  <script src="/waiting-room.js" defer></script>
 </head>
 
 <body>
@@ -11,11 +12,12 @@
     <h1 th:if="${gameStarted}">テキサスホールデム対戦</h1>
     <h1 th:unless="${gameStarted}">待機部屋</h1>
     <p th:if="${message}" th:text="${message}"></p>
-    <p><span th:text="${username}"></span> さん</p>
+    <p><span id="current-username" th:text="${username}"></span> さん</p>
 
     <section>
       <h2>参加者</h2>
-      <ul>
+      <p>参加人数: <span id="participant-count" th:text="${participants.size()}">0</span></p>
+      <ul id="participant-list">
         <li th:each="participant : ${participants}" th:text="${participant}"></li>
       </ul>
     </section>
@@ -29,7 +31,8 @@
     <section th:if="${!gameStarted and isParticipant}">
       <p>対戦開始には3〜4人の参加が必要です。</p>
       <form method="post" action="/game/start">
-        <button type="submit">対戦開始</button>
+        <button id="start-game-button" type="submit"
+          th:disabled="${participants.size() < 3 or participants.size() > 4}">対戦開始</button>
       </form>
       <form method="post" action="/waiting-room/leave">
         <button type="submit">退出</button>
