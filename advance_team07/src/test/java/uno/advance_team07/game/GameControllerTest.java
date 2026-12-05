@@ -1,6 +1,7 @@
 package uno.advance_team07.game;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.core.env.Environment;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -32,6 +34,12 @@ class GameControllerTest {
 
   @Autowired
   private Game game;
+
+  @Autowired
+  private GameMapper gameMapper;
+
+  @Autowired
+  private Environment environment;
 
   @BeforeEach
   void resetGame() {
@@ -53,6 +61,107 @@ class GameControllerTest {
     mockMvc.perform(get("/waiting-room").session(user.session()))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString(user.username())));
+    assertThat(gameMapper.findParticipants(1)).contains(user.username());
+  }
+
+  @Test
+  void 参加者が4人いると5人目はDBに保存されず上限エラーを表示する() throws Exception {
+    joinUsers(4);
+    TestUser fifthUser = createUser();
+
+    MvcResult joinResult = mockMvc.perform(post("/waiting-room/join").session(fifthUser.session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/waiting-room"))
+        .andExpect(flash().attributeExists("message"))
+        .andReturn();
+
+    mockMvc.perform(get("/waiting-room")
+        .session(fifthUser.session())
+        .flashAttrs(joinResult.getFlashMap()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("参加上限は4人です")));
+    assertThat(gameMapper.findParticipants(1)).hasSize(4).doesNotContain(fifthUser.username());
+  }
+
+  @Test
+  void 待機中の参加者は退出するとDBから削除される() throws Exception {
+    TestUser user = createUser();
+    mockMvc.perform(post("/waiting-room/join").session(user.session()));
+
+    mockMvc.perform(get("/waiting-room").session(user.session()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("action=\"/waiting-room/leave\"")))
+        .andExpect(content().string(containsString(">退出</button>")));
+
+    mockMvc.perform(post("/waiting-room/leave").session(user.session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/waiting-room"));
+
+    assertThat(gameMapper.findParticipants(1)).doesNotContain(user.username());
+  }
+
+  @Test
+  void HTTPポートは80に設定される() {
+    assertThat(environment.getProperty("server.port")).isEqualTo("80");
+  }
+
+  @Test
+  void 同じユーザーが2回参加しても一覧に重複登録されない() throws Exception {
+    TestUser user = createUser();
+
+    mockMvc.perform(post("/waiting-room/join").session(user.session()))
+        .andExpect(status().is3xxRedirection());
+    mockMvc.perform(post("/waiting-room/join").session(user.session()))
+        .andExpect(status().is3xxRedirection());
+
+    assertThat(gameMapper.findParticipants(1)).containsExactly(user.username());
+  }
+
+  @Test
+  void 対戦開始後の参加と退出を拒否する() throws Exception {
+    List<TestUser> participants = joinUsers(3);
+    TestUser outsider = createUser();
+    mockMvc.perform(post("/game/start").session(participants.get(0).session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    mockMvc.perform(post("/waiting-room/join").session(outsider.session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(flash().attribute("message", "対戦が開始済みのため参加できません。"));
+    mockMvc.perform(post("/waiting-room/leave").session(participants.get(0).session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(flash().attribute("message", "参加状態を解除できませんでした。"));
+
+    assertThat(gameMapper.findParticipants(1))
+        .containsExactlyElementsOf(participants.stream().map(TestUser::username).toList());
+  }
+
+  @Test
+  void 参加していないユーザーは対戦を開始できない() throws Exception {
+    TestUser nonParticipant = createUser();
+
+    mockMvc.perform(post("/game/start").session(nonParticipant.session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/waiting-room"))
+        .andExpect(flash().attribute("message", "参加者のみ対戦を開始できます。"));
+
+    assertThat(gameMapper.isStarted(1)).isFalse();
+  }
+
+  @Test
+  void 未認証ユーザーは参加退出対戦開始を実行できない() throws Exception {
+    mockMvc.perform(post("/waiting-room/join"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+    mockMvc.perform(post("/waiting-room/leave"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+    mockMvc.perform(post("/game/start"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+
+    assertThat(gameMapper.findParticipants(1)).isEmpty();
+    assertThat(gameMapper.isStarted(1)).isFalse();
   }
 
   @Test
@@ -62,6 +171,7 @@ class GameControllerTest {
     mockMvc.perform(post("/game/start").session(users.get(0).session()))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/game"));
+    assertThat(gameMapper.isStarted(1)).isTrue();
 
     for (TestUser user : users) {
       mockMvc.perform(get("/game").session(user.session()))
@@ -101,23 +211,6 @@ class GameControllerTest {
         .flashAttrs(startResult.getFlashMap()))
         .andExpect(status().isOk())
         .andExpect(content().string(containsString("3人以上必要です（現在2人）")));
-  }
-
-  @Test
-  void 参加者が5人なら開始せず上限を表示する() throws Exception {
-    List<TestUser> users = joinUsers(5);
-
-    MvcResult startResult = mockMvc.perform(post("/game/start").session(users.get(0).session()))
-        .andExpect(status().is3xxRedirection())
-        .andExpect(redirectedUrl("/waiting-room"))
-        .andExpect(flash().attributeExists("message"))
-        .andReturn();
-
-    mockMvc.perform(get("/waiting-room")
-        .session(users.get(0).session())
-        .flashAttrs(startResult.getFlashMap()))
-        .andExpect(status().isOk())
-        .andExpect(content().string(containsString("参加上限は4人です（現在5人）")));
   }
 
   @Test

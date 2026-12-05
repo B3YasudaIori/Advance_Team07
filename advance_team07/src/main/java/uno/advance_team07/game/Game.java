@@ -1,19 +1,29 @@
 package uno.advance_team07.game;
 
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
 @Service
 public class Game {
 
+  private static final int GAME_ID = 1;
   private static final int MIN_PLAYERS = 3;
   private static final int MAX_PLAYERS = 4;
 
-  private final Set<String> participants = new LinkedHashSet<>();
-  private boolean started;
+  private final GameMapper gameMapper;
+
+  public Game(GameMapper gameMapper) {
+    this.gameMapper = gameMapper;
+  }
+
+  public enum JoinResult {
+    JOINED,
+    ALREADY_PARTICIPANT,
+    GAME_STARTED,
+    ROOM_FULL,
+    INVALID_USERNAME
+  }
 
   public enum StartResult {
     STARTED,
@@ -22,42 +32,61 @@ public class Game {
     ALREADY_STARTED
   }
 
-  public synchronized boolean join(String username) {
-    if (started || username == null || username.isBlank()) {
+  public synchronized JoinResult join(String username) {
+    if (username == null || username.isBlank()) {
+      return JoinResult.INVALID_USERNAME;
+    }
+    if (gameMapper.isStarted(GAME_ID)) {
+      return JoinResult.GAME_STARTED;
+    }
+
+    List<String> participants = gameMapper.findParticipants(GAME_ID);
+    if (participants.contains(username)) {
+      return JoinResult.ALREADY_PARTICIPANT;
+    }
+    if (participants.size() >= MAX_PLAYERS) {
+      return JoinResult.ROOM_FULL;
+    }
+
+    return gameMapper.insertParticipant(GAME_ID, username) == 1 ? JoinResult.JOINED : JoinResult.ROOM_FULL;
+  }
+
+  public synchronized boolean leave(String username) {
+    if (username == null || username.isBlank() || gameMapper.isStarted(GAME_ID)) {
       return false;
     }
-    participants.add(username);
-    return true;
+    return gameMapper.deleteParticipant(GAME_ID, username) == 1;
   }
 
   public synchronized StartResult start() {
-    if (started) {
+    if (gameMapper.isStarted(GAME_ID)) {
       return StartResult.ALREADY_STARTED;
     }
-    if (participants.size() < MIN_PLAYERS) {
+    int participantCount = gameMapper.findParticipants(GAME_ID).size();
+    if (participantCount < MIN_PLAYERS) {
       return StartResult.TOO_FEW_PLAYERS;
     }
-    if (participants.size() > MAX_PLAYERS) {
+    if (participantCount > MAX_PLAYERS) {
       return StartResult.TOO_MANY_PLAYERS;
     }
-    started = true;
+    gameMapper.markStarted(GAME_ID);
     return StartResult.STARTED;
   }
 
   public synchronized boolean isParticipant(String username) {
-    return participants.contains(username);
+    return gameMapper.findParticipants(GAME_ID).contains(username);
   }
 
   public synchronized List<String> getParticipants() {
-    return List.copyOf(participants);
+    return List.copyOf(gameMapper.findParticipants(GAME_ID));
   }
 
   public synchronized boolean isStarted() {
-    return started;
+    return gameMapper.isStarted(GAME_ID);
   }
 
   synchronized void reset() {
-    participants.clear();
-    started = false;
+    gameMapper.deleteAllParticipants(GAME_ID);
+    gameMapper.markWaiting(GAME_ID);
   }
 }
