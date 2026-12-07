@@ -12,6 +12,7 @@ public class Game {
   private static final int MAX_PLAYERS = 4;
 
   private final GameMapper gameMapper;
+  private long revision;
 
   public Game(GameMapper gameMapper) {
     this.gameMapper = gameMapper;
@@ -48,14 +49,22 @@ public class Game {
       return JoinResult.ROOM_FULL;
     }
 
-    return gameMapper.insertParticipant(GAME_ID, username) == 1 ? JoinResult.JOINED : JoinResult.ROOM_FULL;
+    if (gameMapper.insertParticipant(GAME_ID, username) == 1) {
+      revision++;
+      return JoinResult.JOINED;
+    }
+    return JoinResult.ROOM_FULL;
   }
 
   public synchronized boolean leave(String username) {
     if (username == null || username.isBlank() || gameMapper.isStarted(GAME_ID)) {
       return false;
     }
-    return gameMapper.deleteParticipant(GAME_ID, username) == 1;
+    boolean left = gameMapper.deleteParticipant(GAME_ID, username) == 1;
+    if (left) {
+      revision++;
+    }
+    return left;
   }
 
   public synchronized StartResult start() {
@@ -70,6 +79,7 @@ public class Game {
       return StartResult.TOO_MANY_PLAYERS;
     }
     gameMapper.markStarted(GAME_ID);
+    revision++;
     return StartResult.STARTED;
   }
 
@@ -85,8 +95,19 @@ public class Game {
     return gameMapper.isStarted(GAME_ID);
   }
 
+  public synchronized Snapshot snapshot() {
+    return new Snapshot(
+        List.copyOf(gameMapper.findParticipants(GAME_ID)),
+        gameMapper.isStarted(GAME_ID),
+        revision);
+  }
+
   synchronized void reset() {
     gameMapper.deleteAllParticipants(GAME_ID);
     gameMapper.markWaiting(GAME_ID);
+    revision++;
+  }
+
+  public record Snapshot(List<String> participants, boolean started, long revision) {
   }
 }

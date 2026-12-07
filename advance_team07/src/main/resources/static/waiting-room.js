@@ -9,9 +9,14 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   const events = new EventSource("/waiting-room/events");
+  let latestRevision = -1;
 
   events.addEventListener("waiting-room", (message) => {
     const status = JSON.parse(message.data);
+    if (status.revision <= latestRevision) {
+      return;
+    }
+    latestRevision = status.revision;
 
     if (status.gameStarted && status.participants.includes(currentUsername)
       && window.location.pathname !== "/game") {

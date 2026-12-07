@@ -12,31 +12,59 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Service
 public class WaitingRoomEventService {
 
-  private final Set<SseEmitter> emitters = new CopyOnWriteArraySet<>();
+  private final Set<ClientSubscription> emitters = new CopyOnWriteArraySet<>();
 
   public SseEmitter subscribe() {
-    SseEmitter emitter = new SseEmitter(300_000L);
-    emitters.add(emitter);
-    emitter.onCompletion(() -> emitters.remove(emitter));
-    emitter.onTimeout(() -> emitters.remove(emitter));
-    emitter.onError(error -> emitters.remove(emitter));
+    SseEmitter emitter = createEmitter();
+    ClientSubscription subscription = new ClientSubscription(emitter);
+    emitters.add(subscription);
+    emitter.onCompletion(() -> emitters.remove(subscription));
+    emitter.onTimeout(() -> emitters.remove(subscription));
+    emitter.onError(error -> emitters.remove(subscription));
     return emitter;
   }
 
-  @Async
-  public void publish(List<String> participants, boolean gameStarted) {
-    WaitingRoomEvent event = new WaitingRoomEvent(
-        List.copyOf(participants),
-        gameStarted,
-        participants.size() >= 3 && participants.size() <= 4);
+  protected SseEmitter createEmitter() {
+    return new SseEmitter(300_000L);
+  }
 
-    for (SseEmitter emitter : emitters) {
+  @Async
+  public void publish(Game.Snapshot snapshot) {
+    List<String> participants = snapshot.participants();
+    WaitingRoomEvent event = new WaitingRoomEvent(
+        participants,
+        snapshot.started(),
+        participants.size() >= 3 && participants.size() <= 4,
+        snapshot.revision());
+
+    for (ClientSubscription subscription : emitters) {
+      if (!subscription.publish(event)) {
+        emitters.remove(subscription);
+      }
+    }
+  }
+
+  private static final class ClientSubscription {
+
+    private final SseEmitter emitter;
+    private long latestRevision = -1;
+
+    private ClientSubscription(SseEmitter emitter) {
+      this.emitter = emitter;
+    }
+
+    private synchronized boolean publish(WaitingRoomEvent event) {
+      if (event.revision() <= latestRevision) {
+        return true;
+      }
       try {
         emitter.send(SseEmitter.event()
             .name("waiting-room")
             .data(event));
+        latestRevision = event.revision();
+        return true;
       } catch (IOException | IllegalStateException exception) {
-        emitters.remove(emitter);
+        return false;
       }
     }
   }
@@ -44,6 +72,7 @@ public class WaitingRoomEventService {
   public record WaitingRoomEvent(
       List<String> participants,
       boolean gameStarted,
-      boolean canStart) {
+      boolean canStart,
+      long revision) {
   }
 }

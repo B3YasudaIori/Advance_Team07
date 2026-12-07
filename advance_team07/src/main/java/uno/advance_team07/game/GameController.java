@@ -44,7 +44,7 @@ public class GameController {
       case JOINED, ALREADY_PARTICIPANT -> {
       }
     }
-    eventService.publish(game.getParticipants(), game.isStarted());
+    eventService.publish(game.snapshot());
     return "redirect:/waiting-room";
   }
 
@@ -56,7 +56,7 @@ public class GameController {
     if (!game.leave(principal.getName())) {
       redirectAttributes.addFlashAttribute("message", "参加状態を解除できませんでした。");
     }
-    eventService.publish(game.getParticipants(), game.isStarted());
+    eventService.publish(game.snapshot());
     return "redirect:/waiting-room";
   }
 
@@ -73,7 +73,7 @@ public class GameController {
     Game.StartResult result = game.start();
     switch (result) {
       case STARTED, ALREADY_STARTED -> {
-        eventService.publish(game.getParticipants(), true);
+        eventService.publish(game.snapshot());
         return "redirect:/game";
       }
       case TOO_FEW_PLAYERS -> redirectAttributes.addFlashAttribute(
@@ -111,7 +111,7 @@ public class GameController {
     }
 
     SseEmitter emitter = eventService.subscribe();
-    eventService.publish(game.getParticipants(), game.isStarted());
+    eventService.publish(game.snapshot());
     return emitter;
   }
 
