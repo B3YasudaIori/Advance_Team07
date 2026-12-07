@@ -6,21 +6,27 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class GameController {
 
   private final Game game;
+  private final WaitingRoomEventService eventService;
 
-  public GameController(Game game) {
+  public GameController(Game game, WaitingRoomEventService eventService) {
     this.game = game;
+    this.eventService = eventService;
   }
 
   @GetMapping("/waiting-room")
   public String waitingRoom(Principal principal, Model model) {
     if (principal == null) {
       return "redirect:/login";
+    }
+    if (game.isStarted() && game.isParticipant(principal.getName())) {
+      return "redirect:/game";
     }
     addWaitingRoomAttributes(principal, model);
     return "waiting-room";
@@ -38,6 +44,7 @@ public class GameController {
       case JOINED, ALREADY_PARTICIPANT -> {
       }
     }
+    eventService.publish(game.snapshot());
     return "redirect:/waiting-room";
   }
 
@@ -49,6 +56,7 @@ public class GameController {
     if (!game.leave(principal.getName())) {
       redirectAttributes.addFlashAttribute("message", "参加状態を解除できませんでした。");
     }
+    eventService.publish(game.snapshot());
     return "redirect:/waiting-room";
   }
 
@@ -65,6 +73,7 @@ public class GameController {
     Game.StartResult result = game.start();
     switch (result) {
       case STARTED, ALREADY_STARTED -> {
+        eventService.publish(game.snapshot());
         return "redirect:/game";
       }
       case TOO_FEW_PLAYERS -> redirectAttributes.addFlashAttribute(
@@ -91,6 +100,19 @@ public class GameController {
 
     addWaitingRoomAttributes(principal, model);
     return "waiting-room";
+  }
+
+  @GetMapping("/waiting-room/events")
+  public SseEmitter events(Principal principal) {
+    if (principal == null) {
+      SseEmitter emitter = new SseEmitter(300_000L);
+      emitter.completeWithError(new IllegalStateException("Unauthorized"));
+      return emitter;
+    }
+
+    SseEmitter emitter = eventService.subscribe();
+    eventService.publish(game.snapshot());
+    return emitter;
   }
 
   private void addWaitingRoomAttributes(Principal principal, Model model) {

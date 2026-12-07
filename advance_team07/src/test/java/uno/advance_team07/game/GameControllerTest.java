@@ -65,6 +65,26 @@ class GameControllerTest {
   }
 
   @Test
+  void snapshotRevisionはゲーム状態の変更ごとに増加する() throws Exception {
+    Game.Snapshot initial = game.snapshot();
+    List<TestUser> users = List.of(createUser(), createUser(), createUser());
+
+    assertThat(game.join(users.get(0).username())).isEqualTo(Game.JoinResult.JOINED);
+    Game.Snapshot afterFirstJoin = game.snapshot();
+    assertThat(afterFirstJoin.revision()).isGreaterThan(initial.revision());
+    assertThat(afterFirstJoin.participants()).containsExactly(users.get(0).username());
+
+    assertThat(game.join(users.get(1).username())).isEqualTo(Game.JoinResult.JOINED);
+    assertThat(game.join(users.get(2).username())).isEqualTo(Game.JoinResult.JOINED);
+    long beforeStart = game.snapshot().revision();
+    assertThat(game.start()).isEqualTo(Game.StartResult.STARTED);
+
+    Game.Snapshot afterStart = game.snapshot();
+    assertThat(afterStart.revision()).isGreaterThan(beforeStart);
+    assertThat(afterStart.started()).isTrue();
+  }
+
+  @Test
   void 参加者が4人いると5人目はDBに保存されず上限エラーを表示する() throws Exception {
     joinUsers(4);
     TestUser fifthUser = createUser();
@@ -231,6 +251,21 @@ class GameControllerTest {
     mockMvc.perform(get("/waiting-room"))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/login"));
+  }
+
+  @Test
+  void startedGameRedirectsOtherParticipantsFromWaitingRoomReload() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    mockMvc.perform(post("/game/start").session(users.get(0).session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    for (TestUser user : users) {
+      mockMvc.perform(get("/waiting-room").session(user.session()))
+          .andExpect(status().is3xxRedirection())
+          .andExpect(redirectedUrl("/game"));
+    }
   }
 
   private List<TestUser> joinUsers(int count) throws Exception {
