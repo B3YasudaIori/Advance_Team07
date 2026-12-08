@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+  <meta charset="UTF-8">
+  <title>テキサスホールデム対戦</title>
+  <script src="/poker-table.js" defer></script>
+</head>
+
+<body>
+  <main id="poker-table" th:attr="data-username=${username},data-game-started=${gameStarted}">
+    <h1>テキサスホールデム対戦</h1>
+    <p th:if="${message}" th:text="${message}"></p>
+
+    <section th:if="${!gameStarted}">
+      <h2>参加者</h2>
+      <ul id="lobby-players">
+        <li th:each="participant : ${participants}">
+          <span th:text="${participant}"></span>
+          <span th:if="${participantBalances.containsKey(participant)}">
+            （所持金 <span th:text="${participantBalances.get(participant)}"></span>）
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <section th:if="${!gameStarted}">
+      <h2>掛け金を選んで対戦開始</h2>
+      <form method="post" action="/game/start">
+        <label for="starting-bet">掛け金（5〜20）</label>
+        <input id="starting-bet" name="startingBet" type="number" min="5" max="20" value="5" required>
+        <p id="bet-error" role="alert" th:if="${betError}" th:text="${betError}"></p>
+        <button type="submit">対戦開始</button>
+      </form>
+      <a href="/waiting-room">待機部屋へ戻る</a>
+    </section>
+
+    <section id="active-game" th:if="${gameStarted}">
+      <p>ラウンド: <span id="phase-label">読み込み中</span></p>
+      <p>ポット: <span id="pot">0</span></p>
+      <p>現在のベット: <span id="current-bet">0</span></p>
+      <p>共有カード: <span id="community-cards"></span></p>
+      <p id="game-result" role="status"></p>
+      <p id="action-error" role="alert"></p>
+      <h2>プレイヤー</h2>
+      <ul id="player-list"></ul>
+
+      <form id="bet-actions">
+        <button type="button" data-action="CHECK">チェック</button>
+        <button type="button" data-action="CALL">コール</button>
+        <button type="button" data-action="FOLD">フォールド</button>
+        <label for="raise-amount">追加ベット</label>
+        <input id="raise-amount" type="number" min="1" value="1">
+        <button type="button" data-action="RAISE">追加ベットする</button>
+      </form>
+    </section>
+  </main>
+</body>
+
+</html>

@@ -1,11 +1,16 @@
 package uno.advance_team07.game;
 
 import java.security.Principal;
+import java.util.Locale;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -14,10 +19,12 @@ public class GameController {
 
   private final Game game;
   private final WaitingRoomEventService eventService;
+  private final BettingService bettingService;
 
-  public GameController(Game game, WaitingRoomEventService eventService) {
+  public GameController(Game game, WaitingRoomEventService eventService, BettingService bettingService) {
     this.game = game;
     this.eventService = eventService;
+    this.bettingService = bettingService;
   }
 
   @GetMapping("/waiting-room")
@@ -61,7 +68,10 @@ public class GameController {
   }
 
   @PostMapping("/game/start")
-  public String start(Principal principal, RedirectAttributes redirectAttributes) {
+  public String start(
+      Principal principal,
+      @RequestParam(defaultValue = "5") int startingBet,
+      RedirectAttributes redirectAttributes) {
     if (principal == null) {
       return "redirect:/login";
     }
@@ -70,16 +80,34 @@ public class GameController {
       return "redirect:/waiting-room";
     }
 
-    Game.StartResult result = game.start();
+    BettingService.StartResult result = bettingService.start(principal.getName(), startingBet);
     switch (result) {
       case STARTED, ALREADY_STARTED -> {
         eventService.publish(game.snapshot());
         return "redirect:/game";
       }
-      case TOO_FEW_PLAYERS -> redirectAttributes.addFlashAttribute(
-          "message", "対戦開始には3人以上必要です（現在" + game.getParticipants().size() + "人）。");
-      case TOO_MANY_PLAYERS -> redirectAttributes.addFlashAttribute(
-          "message", "参加上限は4人です（現在" + game.getParticipants().size() + "人）。");
+      case INVALID_BET -> {
+        redirectAttributes.addFlashAttribute("betError", "掛け金は5〜20の範囲で入力してください。");
+        return "redirect:/game";
+      }
+      case INSUFFICIENT_BALANCE -> {
+        redirectAttributes.addFlashAttribute("betError", "参加者の所持金が掛け金に不足しています。");
+        return "redirect:/game";
+      }
+      case TOO_FEW_PLAYERS -> {
+        redirectAttributes.addFlashAttribute(
+            "message", "対戦開始には3人以上必要です（現在" + game.getParticipants().size() + "人）。");
+        return "redirect:/waiting-room";
+      }
+      case TOO_MANY_PLAYERS -> {
+        redirectAttributes.addFlashAttribute(
+            "message", "参加上限は4人です（現在" + game.getParticipants().size() + "人）。");
+        return "redirect:/waiting-room";
+      }
+      case NOT_A_PARTICIPANT -> {
+        redirectAttributes.addFlashAttribute("message", "参加者のみ対戦を開始できます。");
+        return "redirect:/waiting-room";
+      }
     }
     return "redirect:/waiting-room";
   }
@@ -93,13 +121,51 @@ public class GameController {
       redirectAttributes.addFlashAttribute("message", "この対戦の参加者ではありません。");
       return "redirect:/waiting-room";
     }
-    if (!game.isStarted()) {
-      redirectAttributes.addFlashAttribute("message", "対戦はまだ開始されていません。");
-      return "redirect:/waiting-room";
+    model.addAttribute("username", principal.getName());
+    model.addAttribute("participants", game.getParticipants());
+    model.addAttribute("gameStarted", game.isStarted());
+    model.addAttribute("participantBalances", bettingService.participantBalances());
+    if (game.isStarted()) {
+      try {
+        model.addAttribute("gameState", bettingService.snapshotFor(principal.getName()));
+      } catch (IllegalStateException exception) {
+        redirectAttributes.addFlashAttribute("message", exception.getMessage());
+        return "redirect:/waiting-room";
+      }
     }
+    return "poker-table";
+  }
 
-    addWaitingRoomAttributes(principal, model);
-    return "waiting-room";
+  @GetMapping("/game/state")
+  @ResponseBody
+  public ResponseEntity<?> gameState(Principal principal) {
+    if (principal == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    try {
+      return ResponseEntity.ok(bettingService.snapshotFor(principal.getName()));
+    } catch (IllegalStateException exception) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
+    }
+  }
+
+  @PostMapping("/game/action")
+  @ResponseBody
+  public ResponseEntity<?> action(
+      Principal principal,
+      @RequestParam String action,
+      @RequestParam(defaultValue = "0") int amount) {
+    if (principal == null) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+    try {
+      BettingService.Action betAction = BettingService.Action.valueOf(action.toUpperCase(Locale.ROOT));
+      return ResponseEntity.ok(bettingService.act(principal.getName(), betAction, amount));
+    } catch (IllegalArgumentException exception) {
+      return ResponseEntity.badRequest().body(exception.getMessage());
+    } catch (IllegalStateException exception) {
+      return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
+    }
   }
 
   @GetMapping("/waiting-room/events")

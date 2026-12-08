@@ -30,6 +30,7 @@
 
     <section th:if="${!gameStarted and isParticipant}">
       <p>対戦開始には3〜4人の参加が必要です。</p>
+      <p><a href="/game">対戦画面で掛け金を設定</a></p>
       <form method="post" action="/game/start">
         <button id="start-game-button" type="submit"
           th:disabled="${participants.size() < 3 or participants.size() > 4}">対戦開始</button>
