@@ -19,9 +19,7 @@ import uno.advance_team07.player.PlayerMapper;
 @Service
 public class BettingService {
 
-  private static final int MIN_STARTING_BET = 5;
-  private static final int MAX_STARTING_BET = 20;
-
+  private final BettingRule bettingRule = new BettingRule();
   private final Game game;
   private final PlayerMapper playerMapper;
   private Hand hand;
@@ -63,7 +61,7 @@ public class BettingService {
     if (!game.isParticipant(username)) {
       return StartResult.NOT_A_PARTICIPANT;
     }
-    if (startingBet < MIN_STARTING_BET || startingBet > MAX_STARTING_BET) {
+    if (!bettingRule.isValidStartingBet(startingBet)) {
       return StartResult.INVALID_BET;
     }
     if (game.isStarted()) {
@@ -129,7 +127,7 @@ public class BettingService {
 
     int amountToPay = 0;
     int raiseAmount = 0;
-    int owed = Math.max(0, currentHand.currentBet - player.streetBet);
+    int owed = bettingRule.amountOwed(currentHand.currentBet, player.streetBet);
     switch (action) {
       case CHECK -> {
         if (owed > 0) {
@@ -151,14 +149,8 @@ public class BettingService {
         }
       }
       case RAISE -> {
-        if (amount <= 0) {
-          throw new IllegalArgumentException("追加ベットは1以上を指定してください。");
-        }
-        long cost = (long) owed + amount;
-        if (cost > player.balance) {
-          throw new IllegalArgumentException("所持金を超えるベットはできません。");
-        }
-        amountToPay = (int) cost;
+        amountToPay = bettingRule.calculateRaisePayment(
+            player.balance, currentHand.currentBet, player.streetBet, amount);
         raiseAmount = amount;
       }
     }
@@ -209,6 +201,7 @@ public class BettingService {
             player.balance,
             player.totalBet,
             player.streetBet,
+            bettingRule.maximumAdditionalBet(player.balance, hand.currentBet, player.streetBet),
             player.folded,
             player.acted,
             player.lastAction,
@@ -530,6 +523,7 @@ public class BettingService {
       int balance,
       int totalBet,
       int streetBet,
+      int maxAdditionalBet,
       boolean folded,
       boolean acted,
       String lastAction,

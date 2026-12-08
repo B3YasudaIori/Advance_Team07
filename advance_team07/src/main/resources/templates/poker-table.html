@@ -5,6 +5,29 @@
   <meta charset="UTF-8">
   <title>テキサスホールデム対戦</title>
   <script src="/poker-table.js" defer></script>
+  <style>
+    .raise-amount-control {
+      display: inline-block;
+      position: relative;
+    }
+
+    #raise-amount {
+      box-sizing: border-box;
+      padding-right: 6rem;
+      width: 12rem;
+    }
+
+    #raise-limit {
+      color: #555;
+      font-size: 0.8rem;
+      pointer-events: none;
+      position: absolute;
+      right: 1.75rem;
+      top: 50%;
+      transform: translateY(-50%);
+      white-space: nowrap;
+    }
+  </style>
 </head>
 
 <body>
@@ -46,12 +69,15 @@
       <ul id="player-list"></ul>
 
       <form id="bet-actions">
-        <button type="button" data-action="CHECK">チェック</button>
-        <button type="button" data-action="CALL">コール</button>
-        <button type="button" data-action="FOLD">フォールド</button>
+        <button type="button" data-action="CHECK" disabled>チェック</button>
+        <button type="button" data-action="CALL" disabled>コール</button>
+        <button type="button" data-action="FOLD" disabled>フォールド</button>
         <label for="raise-amount">追加ベット</label>
-        <input id="raise-amount" type="number" min="1" value="1">
-        <button type="button" data-action="RAISE">追加ベットする</button>
+        <div class="raise-amount-control">
+          <input id="raise-amount" type="number" min="1" max="0" value="1" aria-describedby="raise-limit" disabled>
+          <span id="raise-limit" aria-live="polite">上限: 0</span>
+        </div>
+        <button type="button" data-action="RAISE" disabled>追加ベットする</button>
       </form>
     </section>
   </main>
