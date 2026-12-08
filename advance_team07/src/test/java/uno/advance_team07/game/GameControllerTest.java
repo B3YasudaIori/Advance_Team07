@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
@@ -25,6 +26,8 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import uno.advance_team07.player.PlayerMapper;
+
 @SpringBootTest
 @AutoConfigureMockMvc
 class GameControllerTest {
@@ -37,6 +40,9 @@ class GameControllerTest {
 
   @Autowired
   private GameMapper gameMapper;
+
+  @Autowired
+  private PlayerMapper playerMapper;
 
   @Autowired
   private Environment environment;
@@ -196,7 +202,7 @@ class GameControllerTest {
     for (TestUser user : users) {
       mockMvc.perform(get("/game").session(user.session()))
           .andExpect(status().isOk())
-          .andExpect(view().name("waiting-room"))
+          .andExpect(view().name("poker-table"))
           .andExpect(content().string(containsString("テキサスホールデム対戦")));
     }
   }
@@ -214,6 +220,71 @@ class GameControllerTest {
           .andExpect(status().isOk())
           .andExpect(content().string(containsString("テキサスホールデム対戦")));
     }
+  }
+
+  @Test
+  void 掛け金が5から20の範囲なら所持金を反映して対戦画面に表示する() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    mockMvc.perform(post("/game/start")
+        .session(users.get(0).session())
+        .param("startingBet", "10"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    assertThat(gameMapper.isStarted(1)).isTrue();
+    for (TestUser user : users) {
+      assertThat(playerMapper.findByUsername(user.username()).getBalance()).isEqualTo(190);
+      mockMvc.perform(get("/game/state").session(user.session()))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.pot").value(30))
+          .andExpect(content().string(containsString("掛け金 10")));
+    }
+  }
+
+  @Test
+  void 範囲外の掛け金では開始せずエラーを掛け金欄の近くに表示する() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    for (String invalidBet : List.of("4", "21")) {
+      MvcResult startResult = mockMvc.perform(post("/game/start")
+          .session(users.get(0).session())
+          .param("startingBet", invalidBet))
+          .andExpect(status().is3xxRedirection())
+          .andExpect(redirectedUrl("/game"))
+          .andExpect(flash().attributeExists("betError"))
+          .andReturn();
+
+      mockMvc.perform(get("/game")
+          .session(users.get(0).session())
+          .flashAttrs(startResult.getFlashMap()))
+          .andExpect(status().isOk())
+          .andExpect(content().string(containsString("掛け金は5〜20の範囲で入力してください。")));
+      assertThat(gameMapper.isStarted(1)).isFalse();
+    }
+    for (TestUser user : users) {
+      assertThat(playerMapper.findByUsername(user.username()).getBalance()).isEqualTo(200);
+    }
+  }
+
+  @Test
+  void 各参加者の操作を対戦参加者全員が同じ状態として確認できる() throws Exception {
+    List<TestUser> users = joinUsers(3);
+    mockMvc.perform(post("/game/start").session(users.get(0).session()))
+        .andExpect(status().is3xxRedirection());
+
+    for (TestUser user : users) {
+      mockMvc.perform(post("/game/action")
+          .session(user.session())
+          .param("action", "CHECK"))
+          .andExpect(status().isOk());
+    }
+
+    mockMvc.perform(get("/game/state").session(users.get(0).session()))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.phase").value("FLOP"))
+        .andExpect(jsonPath("$.board.length()").value(3))
+        .andExpect(jsonPath("$.players[0].lastAction").value("チェック"));
   }
 
   @Test

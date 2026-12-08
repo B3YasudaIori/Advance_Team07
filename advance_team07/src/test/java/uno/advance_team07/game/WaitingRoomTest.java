@@ -26,6 +26,9 @@ class WaitingRoomTest {
   @Mock
   private WaitingRoomEventService eventService;
 
+  @Mock
+  private BettingService bettingService;
+
   @ParameterizedTest
   @CsvSource({
       "2, TOO_FEW_PLAYERS",
@@ -53,10 +56,10 @@ class WaitingRoomTest {
   void 参加者以外は対戦を開始できない() {
     Game game = mock(Game.class);
     when(game.isParticipant("outsider")).thenReturn(false);
-    GameController controller = new GameController(game, eventService);
+    GameController controller = new GameController(game, eventService, bettingService);
     RedirectAttributes redirectAttributes = new RedirectAttributesModelMap();
 
-    String result = controller.start(() -> "outsider", redirectAttributes);
+    String result = controller.start(() -> "outsider", 5, redirectAttributes);
 
     assertThat(result).isEqualTo("redirect:/waiting-room");
     assertThat(redirectAttributes.getFlashAttributes().get("message"))
