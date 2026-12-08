@@ -75,6 +75,9 @@ class BettingServiceTest {
     bettingService.start(users.get(0), 5);
     bettingService.act(users.get(0), Action.RAISE, 3);
 
+    BettingService.Snapshot afterRaise = bettingService.snapshotFor(users.get(1));
+    assertThat(afterRaise.players().get(1).maxAdditionalBet()).isEqualTo(192);
+
     assertThatThrownBy(() -> bettingService.act(users.get(1), Action.CHECK, 0))
         .isInstanceOf(IllegalArgumentException.class);
     bettingService.act(users.get(1), Action.CALL, 0);
@@ -82,6 +85,10 @@ class BettingServiceTest {
     assertThat(flop.phase()).isEqualTo("FLOP");
     assertThat(flop.pot()).isEqualTo(24);
     assertThat(mapper.balances.values()).containsExactly(192, 192, 192);
+    assertThat(flop.players()).allSatisfy(player -> {
+      assertThat(player.balance()).isEqualTo(192);
+      assertThat(player.totalBet()).isEqualTo(8);
+    });
 
     for (int street = 0; street < 3; street++) {
       BettingService.Snapshot snapshot = null;
