@@ -22,12 +22,14 @@ public class BettingService {
   private final BettingRule bettingRule = new BettingRule();
   private final Game game;
   private final PlayerMapper playerMapper;
+  private final SettlementService settlementService;
   private Hand hand;
   private long revision;
 
-  public BettingService(Game game, PlayerMapper playerMapper) {
+  public BettingService(Game game, PlayerMapper playerMapper, SettlementService settlementService) {
     this.game = game;
     this.playerMapper = playerMapper;
+    this.settlementService = settlementService;
   }
 
   public enum StartResult {
@@ -298,20 +300,14 @@ public class BettingService {
   }
 
   private void finish(Hand currentHand, List<PlayerState> winners) {
-    int share = currentHand.pot / winners.size();
-    int remainder = currentHand.pot % winners.size();
-    Map<PlayerState, Integer> payouts = new LinkedHashMap<>();
-    for (int i = 0; i < winners.size(); i++) {
-      PlayerState winner = winners.get(i);
-      payouts.put(winner, share + (i < remainder ? 1 : 0));
+    Map<String, Integer> balances = new LinkedHashMap<>();
+    for (PlayerState player : currentHand.players.values()) {
+      balances.put(player.username, player.balance);
     }
-    for (Map.Entry<PlayerState, Integer> payout : payouts.entrySet()) {
-      PlayerState winner = payout.getKey();
-      updateBalance(winner.username, Math.addExact(winner.balance, payout.getValue()));
-    }
-    for (Map.Entry<PlayerState, Integer> payout : payouts.entrySet()) {
-      PlayerState winner = payout.getKey();
-      winner.balance += payout.getValue();
+    SettlementService.SettlementResult settlement = settlementService.settle(
+        balances, winners.stream().map(player -> player.username).toList(), currentHand.pot);
+    for (PlayerState player : currentHand.players.values()) {
+      player.balance = settlement.balances().get(player.username);
     }
     currentHand.winner = winners.stream().map(player -> player.username).toList();
     currentHand.resultMessage = winners.size() == 1
