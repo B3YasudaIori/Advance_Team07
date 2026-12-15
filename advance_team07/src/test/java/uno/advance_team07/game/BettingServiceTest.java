@@ -28,7 +28,7 @@ class BettingServiceTest {
   void setUp() {
     mapper = new FakeMapper();
     game = new Game(mapper);
-    bettingService = new BettingService(game, mapper);
+    bettingService = new BettingService(game, mapper, new SettlementService(mapper));
     users = List.of("player-a", "player-b", "player-c");
     for (String user : users) {
       mapper.balances.put(user, 200);
