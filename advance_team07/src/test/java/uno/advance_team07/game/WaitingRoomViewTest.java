@@ -68,6 +68,17 @@ class WaitingRoomViewTest {
         .andExpect(status().isOk());
   }
 
+  @Test
+  void waitingRoomShowsLogoutLink() throws Exception {
+    TestUser user = createUser();
+
+    mockMvc.perform(get("/waiting-room").session(user.session()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("waiting-room"))
+        .andExpect(content().string(containsString("action=\"/logout\"")))
+        .andExpect(content().string(containsString("ログアウト")));
+  }
+
   private List<TestUser> joinUsers(int count) throws Exception {
     List<TestUser> users = new ArrayList<>();
     for (int i = 0; i < count; i++) {
