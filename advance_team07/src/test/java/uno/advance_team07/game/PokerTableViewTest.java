@@ -2,6 +2,7 @@ package uno.advance_team07.game;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -91,6 +92,53 @@ class PokerTableViewTest {
         .andExpect(jsonPath("$.pot").value(18))
         .andExpect(jsonPath("$.currentBet").value(3))
         .andExpect(jsonPath("$.players[0].lastAction").value("追加ベット 3"));
+  }
+
+  @Test
+  void waitingRoomRedirectsBeforeGameStarts() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    mockMvc.perform(get("/game").session(users.get(0).session()))
+        .andExpect(status().isOk())
+        .andExpect(view().name("poker-table"))
+        .andExpect(content().string(containsString("href=\"/waiting-room\"")))
+        .andExpect(content().string(containsString("待機部屋へ戻る")));
+  }
+
+  @Test
+  void noActionLinksAreShownToSpectators() throws Exception {
+    List<TestUser> users = joinUsers(3);
+    TestUser spectator = createUser();
+
+    mockMvc.perform(post("/game/start")
+        .session(users.get(0).session())
+        .param("startingBet", "5"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    mockMvc.perform(get("/game").session(spectator.session()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/waiting-room"));
+  }
+
+  @Test
+  void 対戦開始前は待機部屋へ戻れる導線を表示し開始後は表示しない() throws Exception {
+    List<TestUser> users = joinUsers(3);
+
+    mockMvc.perform(get("/game").session(users.get(0).session()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("href=\"/waiting-room\"")))
+        .andExpect(content().string(containsString("待機部屋へ戻る")));
+
+    mockMvc.perform(post("/game/start")
+        .session(users.get(0).session())
+        .param("startingBet", "5"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/game"));
+
+    mockMvc.perform(get("/game").session(users.get(0).session()))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString("待機部屋へ戻る"))));
   }
 
   private List<TestUser> joinUsers(int count) throws Exception {

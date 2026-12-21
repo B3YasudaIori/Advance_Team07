@@ -43,6 +43,12 @@
     <section th:if="${gameStarted}">
       <p>対戦が開始しました。参加者全員がこの画面で対戦に参加できます。</p>
     </section>
+
+    <section>
+      <form method="post" action="/logout">
+        <button type="submit">ログアウト</button>
+      </form>
+    </section>
   </main>
 </body>
 
