@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+  <meta charset="UTF-8">
+  <title>運試しチャレンジ結果 - UNO ポーカー</title>
+</head>
+
+<body>
+  <main>
+    <h1>運試しチャレンジ結果</h1>
+    <p><span th:text="${username}"></span> さん</p>
+    <p th:if="${succeeded}">成功しました。所持金が100になりました。</p>
+    <p th:if="${attempted and !succeeded}">失敗しました。</p>
+    <p th:if="${suspended}">利用停止のため、ポーカーと救済ページを操作できません。</p>
+    <p>所持金: <span id="balance" th:text="${balance}"></span></p>
+    <p th:if="${succeeded}"><a href="/waiting-room">待機部屋へ進む</a></p>
+  </main>
+</body>
+
+</html>

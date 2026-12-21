@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ja" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+  <meta charset="UTF-8">
+  <title>運試しチャレンジ - UNO ポーカー</title>
+</head>
+
+<body>
+  <main>
+    <h1>運試しチャレンジ</h1>
+    <p><span th:text="${username}"></span> さん</p>
+    <p>所持金: <span id="balance" th:text="${balance}"></span></p>
+    <p th:if="${!active}">利用停止のため、ポーカーと救済ページを操作できません。</p>
+
+    <section>
+      <p th:if="${active}">運試しチャレンジに挑戦できます。成功すると所持金が100になります。</p>
+      <form method="post" action="/rescue">
+        <button id="rescue-challenge-button" type="submit" th:disabled="${!active}">運試しチャレンジ</button>
+      </form>
+    </section>
+  </main>
+</body>
+
+</html>
