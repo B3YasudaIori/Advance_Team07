@@ -75,17 +75,20 @@ class SettlementServiceTest {
   private static final class FakePlayerMapper implements PlayerMapper {
 
     private final Map<String, Integer> balances = new LinkedHashMap<>();
+    private final Map<String, Boolean> activeStates = new LinkedHashMap<>();
 
     @Override
     public int insert(Player player) {
       balances.put(player.getUsername(), player.getBalance());
+      activeStates.put(player.getUsername(), player.isActive());
       return 1;
     }
 
     @Override
     public Player findByUsername(String username) {
       Integer balance = balances.get(username);
-      return balance == null ? null : new Player(username, balance, true);
+      Boolean active = activeStates.get(username);
+      return balance == null ? null : new Player(username, balance, active == null || active);
     }
 
     @Override
@@ -94,6 +97,17 @@ class SettlementServiceTest {
         return 0;
       }
       balances.put(username, balance);
+      return 1;
+    }
+
+    @Override
+    public int updateRescueStateIfEligible(String username, int balance, boolean active) {
+      Integer currentBalance = balances.get(username);
+      if (currentBalance == null || currentBalance > 0 || !activeStates.getOrDefault(username, true)) {
+        return 0;
+      }
+      balances.put(username, balance);
+      activeStates.put(username, active);
       return 1;
     }
   }
