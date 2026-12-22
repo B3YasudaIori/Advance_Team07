@@ -27,7 +27,7 @@ class BalanceAccessPolicyTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "/rescue", "/rescue/" })
+  @ValueSource(strings = { "/rescue", "/rescue/", "/rescue/result" })
   void 所持金0以下で利用中のユーザは救済ページへのアクセスが許可される(String path) {
     BalanceAccessPolicy.Decision zeroDecision = policy.evaluate(new Player("alice", 0, true), path);
     BalanceAccessPolicy.Decision negativeDecision = policy.evaluate(-10, true, path);
@@ -44,7 +44,7 @@ class BalanceAccessPolicyTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "/rescue", "/rescue/" })
+  @ValueSource(strings = { "/rescue", "/rescue/", "/rescue/result" })
   void 所持金1以上で利用中のユーザは救済ページへのアクセスで待機部屋へ誘導される(String path) {
     assertThat(policy.evaluate(new Player("bob", 1, true), path))
         .isEqualTo(BalanceAccessPolicy.Decision.redirectTo("/waiting-room"));
@@ -53,7 +53,8 @@ class BalanceAccessPolicyTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "/waiting-room", "/waiting-room/join", "/game", "/game/action", "/rescue", "/rescue/" })
+  @ValueSource(strings = { "/waiting-room", "/waiting-room/join", "/game", "/game/action", "/rescue", "/rescue/",
+      "/rescue/result" })
   void 利用停止状態のユーザは制限対象パスすべてで利用停止画面へ誘導される(String path) {
     assertThat(policy.evaluate(new Player("carol", 0, false), path))
         .isEqualTo(BalanceAccessPolicy.Decision.redirectTo("/suspended"));
